@@ -1,14 +1,10 @@
-import 'dart:io';
-import 'package:excel/excel.dart';
 import 'package:flutter/material.dart';
 import 'package:king_pulsa/models/wallet_model.dart';
 import 'package:king_pulsa/services/wallet_service.dart';
 import 'package:king_pulsa/utils/color.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
-import 'package:share_plus/share_plus.dart';
 
 class AdminWalletListPage extends StatefulWidget {
   const AdminWalletListPage({super.key});
@@ -54,7 +50,6 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
     );
   }
 
-  // Export PDF
   Future<void> _exportPdf() async {
     setState(() => _isExporting = true);
     try {
@@ -65,7 +60,6 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
           pageFormat: PdfPageFormat.a4,
           margin: const pw.EdgeInsets.all(32),
           build: (context) => [
-            // Header
             pw.Text(
               'Laporan Data Wallet User',
               style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
@@ -75,8 +69,6 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
               style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey),
             ),
             pw.SizedBox(height: 20),
-
-            // Table
             pw.Table(
               border: pw.TableBorder.all(color: PdfColors.grey300),
               columnWidths: {
@@ -87,7 +79,6 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
                 4: const pw.FlexColumnWidth(2),
               },
               children: [
-                // Header row
                 pw.TableRow(
                   decoration: const pw.BoxDecoration(color: PdfColors.amber),
                   children: [
@@ -98,7 +89,6 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
                     _pdfCell('Saldo', isHeader: true),
                   ],
                 ),
-                // Data rows
                 ..._wallets.asMap().entries.map((entry) {
                   final i = entry.key;
                   final w = entry.value;
@@ -118,8 +108,6 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
               ],
             ),
             pw.SizedBox(height: 16),
-
-            // Total
             pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.end,
               children: [
@@ -136,7 +124,6 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
         ),
       );
 
-      // Preview/Print PDF
       await Printing.layoutPdf(
         onLayout: (format) async => pdf.save(),
         name: 'wallet_report.pdf',
@@ -169,190 +156,6 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
     );
   }
 
-  // Export Excel
-  Future<void> _exportExcel() async {
-    setState(() => _isExporting = true);
-    try {
-      final excel = Excel.createExcel();
-      final sheet = excel['Wallet Users'];
-
-      // Header style
-      final headerStyle = CellStyle(
-        bold: true,
-        backgroundColorHex: ExcelColor.fromHexString('#D4AF37'),
-        fontColorHex: ExcelColor.fromHexString('#FFFFFF'),
-      );
-
-      // Header row
-      final headers = ['No', 'Nama', 'Email', 'Phone', 'Saldo'];
-      for (var i = 0; i < headers.length; i++) {
-        final cell = sheet.cell(
-          CellIndex.indexByColumnRow(columnIndex: i, rowIndex: 0),
-        );
-        cell.value = TextCellValue(headers[i]);
-        cell.cellStyle = headerStyle;
-      }
-
-      // Data rows
-      for (var i = 0; i < _wallets.length; i++) {
-        final w = _wallets[i];
-        final rowData = [
-          (i + 1).toString(),
-          w.user?.name ?? 'User #${w.userId}',
-          w.user?.email ?? '-',
-          w.user?.phone ?? '-',
-          'Rp ${_formatSaldo(w.balance)}',
-        ];
-
-        for (var j = 0; j < rowData.length; j++) {
-          sheet
-              .cell(CellIndex.indexByColumnRow(columnIndex: j, rowIndex: i + 1))
-              .value = TextCellValue(
-            rowData[j],
-          );
-        }
-      }
-
-      // Total row
-      final totalRow = _wallets.length + 1;
-      sheet
-          .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: totalRow))
-          .value = TextCellValue(
-        'Total Saldo:',
-      );
-      final totalCell = sheet.cell(
-        CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: totalRow),
-      );
-      totalCell.value = TextCellValue(
-        'Rp ${_formatSaldo(_wallets.fold(0.0, (sum, w) => sum + w.balance))}',
-      );
-      totalCell.cellStyle = CellStyle(bold: true);
-
-      // Simpan file
-      final dir = await getTemporaryDirectory();
-      final path = '${dir.path}/wallet_report.xlsx';
-      final fileBytes = excel.save();
-      if (fileBytes != null) {
-        final file = File(path);
-        await file.writeAsBytes(fileBytes);
-
-        // Share file
-        await Share.shareXFiles([
-          XFile(path),
-        ], subject: 'Laporan Wallet User - King Pulsa');
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Gagal export Excel: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isExporting = false);
-    }
-  }
-
-  // Show export options
-  void _showExportOptions() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Handle bar
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Export Data',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // PDF
-            ListTile(
-              onTap: () {
-                Navigator.pop(context);
-                _exportPdf();
-              },
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.error.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.picture_as_pdf_outlined,
-                  color: AppColors.error,
-                ),
-              ),
-              title: const Text(
-                'Export PDF',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text('Preview & cetak laporan'),
-              trailing: const Icon(
-                Icons.chevron_right,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const Divider(height: 1, color: AppColors.border),
-
-            // Excel
-            ListTile(
-              onTap: () {
-                Navigator.pop(context);
-                _exportExcel();
-              },
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.success.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.table_chart_outlined,
-                  color: AppColors.success,
-                ),
-              ),
-              title: const Text(
-                'Export Excel',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text('Download file .xlsx'),
-              trailing: const Icon(
-                Icons.chevron_right,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -366,7 +169,6 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
         ),
         actions: [
-          // Tombol export
           _isExporting
               ? const Padding(
                   padding: EdgeInsets.all(14),
@@ -380,9 +182,9 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
                   ),
                 )
               : IconButton(
-                  icon: const Icon(Icons.download_outlined),
-                  onPressed: _wallets.isEmpty ? null : _showExportOptions,
-                  tooltip: 'Export',
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  onPressed: _wallets.isEmpty ? null : _exportPdf,
+                  tooltip: 'Export PDF',
                 ),
           IconButton(icon: const Icon(Icons.refresh), onPressed: _loadWallets),
         ],
@@ -411,7 +213,6 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
             )
           : Column(
               children: [
-                // Summary bar
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
@@ -440,8 +241,6 @@ class _AdminWalletListPageState extends State<AdminWalletListPage> {
                     ],
                   ),
                 ),
-
-                // List
                 Expanded(
                   child: RefreshIndicator(
                     color: AppColors.primaryGold,
